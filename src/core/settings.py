@@ -24,7 +24,10 @@ if Path("/etc/gvz.ini").exists():
 # See https://docs.djangoproject.com/en/3.2/howto/deployment/checklist/
 
 # SECURITY WARNING: keep the secret key used in production secret!
-SECRET_KEY = 'django-insecure-qeg_+j2_l!qu6#zval4$b94&3g%r&u4y#1ooa_rpg%)p=&)(*q'
+if Path("/etc/gvz.ini").exists():
+    SECRET_KEY = CONFIG["DEFAULT"]["secret_key"]
+else:
+    SECRET_KEY = "django-insecure-local-development-only"
 
 # SECURITY WARNING: don't run with debug turned on in production!
 DEBUG = "debug" in CONFIG["DEFAULT"] and CONFIG["DEFAULT"]["debug"].lower() == "true"
@@ -81,7 +84,7 @@ WSGI_APPLICATION = 'core.wsgi.application'
 
 DB = "sqlite" if "database" not in CONFIG else "postgres"
 
-if DB == "sqlite3":
+if DB == "sqlite":
     DATABASES = {
         'default': {
             'ENGINE': 'django.db.backends.sqlite3',

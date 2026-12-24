@@ -1,0 +1,43 @@
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "gemeindeverzeichnis"
+version = "1.0.0"
+description = "Gemeindeverzeichnis"
+readme = "README.md"
+license = "Apache-2.0"
+license-files = ["LICENSE.txt"]
+authors = [{ name = "Integreat App Project", email = "info@integreat-app.de" }]
+keywords = ["Gemeindeverzeichnis"]
+classifiers = [
+    "Development Status :: 5 - Production/Stable",
+    "Framework :: Django",
+    "Intended Audience :: Developers",
+    "Programming Language :: Python :: 3",
+]
+requires-python = ">=3.10"
+dependencies = [
+    "django",
+    "django-filter",
+    "djangorestframework",
+    "gunicorn",
+    "lxml",
+    "psycopg2",
+    "requests",
+    "uvicorn",
+]
+
+[project.urls]
+Homepage = "https://gvz.tuerantuer.org"
+Repository = "https://github.com/digitalfabrik/gemeindeverzeichnis-django"
+
+[tool.setuptools]
+script-files = ["src/manage.py"]
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.setuptools.package-data]
+gvz = ["templates/**/*", "static/**/*"]

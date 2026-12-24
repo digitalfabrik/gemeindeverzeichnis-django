@@ -1,8 +1,0 @@
-django
-django-filter
-djangorestframework
-gunicorn
-lxml
-psycopg2
-requests
-uvicorn
