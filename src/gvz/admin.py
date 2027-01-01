@@ -11,6 +11,7 @@ from django.shortcuts import render, redirect
 from django.urls import path
 from django.views.decorators.http import require_POST
 
+from .aggregates import recalculate_aggregates
 from .models import AdministrativeDivision, ZipCode
 from .import_helpers import import_gvz_data, import_zip_data, crawl_contact_address
 
@@ -20,8 +21,24 @@ class CsvImportForm(forms.Form):
     """
     csv_file = forms.FileField()
 
+class RecalculatingAdmin(admin.ModelAdmin):
+    """
+    Keep the stored sums of the hierarchy up to date after changes in the admin
+    """
+    def save_model(self, request, obj, form, change):
+        super().save_model(request, obj, form, change)
+        recalculate_aggregates()
+
+    def delete_model(self, request, obj):
+        super().delete_model(request, obj)
+        recalculate_aggregates()
+
+    def delete_queryset(self, request, queryset):
+        super().delete_queryset(request, queryset)
+        recalculate_aggregates()
+
 @admin.register(AdministrativeDivision)
-class AdministrativeDivisionAdmin(admin.ModelAdmin):
+class AdministrativeDivisionAdmin(RecalculatingAdmin):
     """
     Extend AdministrativeDivision with CSV import functionality
     """
@@ -78,7 +95,7 @@ class AdministrativeDivisionAdmin(admin.ModelAdmin):
         )
 
 @admin.register(ZipCode)
-class ZipCodeAdmin(admin.ModelAdmin):
+class ZipCodeAdmin(RecalculatingAdmin):
     """
     Extend ZipCodes admin with CSV import functionality
     """
