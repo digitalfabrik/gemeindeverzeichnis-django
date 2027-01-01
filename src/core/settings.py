@@ -30,7 +30,8 @@ else:
     SECRET_KEY = "django-insecure-local-development-only"
 
 # SECURITY WARNING: don't run with debug turned on in production!
-DEBUG = "debug" in CONFIG["DEFAULT"] and CONFIG["DEFAULT"]["debug"].lower() == "true"
+# Off unless /etc/gvz.ini explicitly sets "debug = true"
+DEBUG = CONFIG["DEFAULT"].get("debug", "false").strip().lower() == "true"
 
 ALLOWED_HOSTS = CONFIG["DEFAULT"]["hosts"].split(",") if "hosts" in CONFIG["DEFAULT"] else ["localhost", "127.0.0.1"]
 
