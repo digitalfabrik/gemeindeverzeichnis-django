@@ -2,6 +2,7 @@
 __pycache__
 *.pyc
 db.sqlite3
+.secret_key
 *.egg-info
 build/
 dist/

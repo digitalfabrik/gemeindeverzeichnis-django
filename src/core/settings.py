@@ -10,24 +10,66 @@ For the full list of settings and their values, see
 https://docs.djangoproject.com/en/3.2/ref/settings/
 """
 import configparser
+import os
+import secrets
 
 from pathlib import Path
+
+from django.core.exceptions import ImproperlyConfigured
 
 # Build paths inside the project like this: BASE_DIR / 'subdir'.
 BASE_DIR = Path(__file__).resolve().parent.parent
 
-CONFIG = configparser.ConfigParser()
-if Path("/etc/gvz.ini").exists():
-    CONFIG.read('/etc/gvz.ini')
+CONFIG_FILE = Path("/etc/gvz.ini")
+# value of the secrets in the config.ini template
+PLACEHOLDER = "changeme"
 
-# Quick-start development settings - unsuitable for production
-# See https://docs.djangoproject.com/en/3.2/howto/deployment/checklist/
+CONFIG = configparser.ConfigParser()
+if CONFIG_FILE.exists():
+    CONFIG.read(CONFIG_FILE)
+
+
+def configured_secret(section, option):
+    """
+    Read a secret from the config file. Never run with a missing secret or
+    with the publicly known placeholder of the template.
+    """
+    value = CONFIG[section].get(option, "").strip()
+    if not value or value == PLACEHOLDER:
+        raise ImproperlyConfigured(
+            f"Set a secret value for {option} in section [{section}] of {CONFIG_FILE}. "
+            "It is missing or still the placeholder.")
+    return value
+
+
+def local_secret_key():
+    """
+    Secret key for running without config file (development, tests). It is
+    random and kept in a file outside of version control, so there is no
+    key that is known to everyone.
+    """
+    key_file = BASE_DIR / ".secret_key"
+    try:
+        key = key_file.read_text().strip()
+        if key:
+            return key
+    except OSError:
+        pass
+    key = secrets.token_urlsafe(50)
+    try:
+        with open(os.open(key_file, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600), "w") as file:
+            file.write(key)
+    except OSError:
+        # not writable: the key is only valid until the process ends
+        pass
+    return key
+
 
 # SECURITY WARNING: keep the secret key used in production secret!
-if Path("/etc/gvz.ini").exists():
-    SECRET_KEY = CONFIG["DEFAULT"]["secret_key"]
+if CONFIG_FILE.exists():
+    SECRET_KEY = configured_secret("DEFAULT", "secret_key")
 else:
-    SECRET_KEY = "django-insecure-local-development-only"
+    SECRET_KEY = local_secret_key()
 
 # SECURITY WARNING: don't run with debug turned on in production!
 # Off unless /etc/gvz.ini explicitly sets "debug = true"
@@ -98,7 +140,7 @@ else:
             'ENGINE': 'django.db.backends.postgresql_psycopg2',
             'NAME': 'gvz',
             'USER': 'gvz',
-            'PASSWORD': CONFIG["database"]["password"],
+            'PASSWORD': configured_secret("database", "password"),
             'HOST': 'localhost',
             'PORT': '5432',
         }

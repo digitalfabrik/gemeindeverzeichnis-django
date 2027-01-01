@@ -97,8 +97,8 @@ Folgende Felder können zum Filtern genutzt werden:
 
 # Installation
 1. Repository klonen
-2. `src/core/settings.py` anpassen (`DEBUG` und `DATABASES`)
-3. `install.sh` ausführen (erstellt virtual environment, führt Datenbank-Migration aus)
+2. `install.sh` als root ausführen (erstellt virtual environment und `/etc/gvz.ini` mit zufälligem `secret_key`). Die Datei ist nur für root und die Gruppe des Anwendungs-Users lesbar (Standard `www-data`, änderbar mit `GVZ_GROUP=gruppe ./install.sh`).
+3. In `/etc/gvz.ini` `hosts` und das Datenbank-Passwort setzen (oder den Abschnitt `[database]` für SQLite entfernen) und `install.sh` erneut ausführen (führt Datenbank-Migration aus). Eine vorhandene `/etc/gvz.ini` wird nie überschrieben. Mit dem Platzhalter `changeme` startet die Anwendung nicht.
 4. `./src/manage.py createsuperuser` ausführen, um Admin-Account zu erstellen
 5. Apache2 mit `mod_wsgi` installieren oder `./src/manage.py runserver` ausführen
 6. Im Back End unter "administrative divisions" und "zip codes" CSV Import-Funktionen nutzen
