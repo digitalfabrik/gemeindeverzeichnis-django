@@ -77,9 +77,11 @@ def import_gvz_data(csv_file):
                 division_type=int(row[1]) if row[1] != "" else int(row[0])
             )
         ad_di.name = row[7]
-        parent_ags = get_parent_division(row)
-        if parent_ags:
-            ad_di.parent = parent_ags
+        parent = get_parent_division(row)
+        # never build a loop in the hierarchy, the accumulating model
+        # properties recurse through it
+        if parent and not ad_di.would_create_cycle(parent):
+            ad_di.parent = parent
         else:
             ad_di.parent = None
         ad_di.office_zip = row[13] if row[13] else None
@@ -119,7 +121,7 @@ def crawl_contact_address(ags):
     """
     url = 'https://www.statistikportal.de/de/gemeindeverzeichnis?ajax_form=1&_wrapper_format=drupal_ajax'
     payload = {'mi_search': str(ags), 'form_id': 'municipality_index_search'}
-    response = requests.post(url, data=payload).json()
+    response = requests.post(url, data=payload, timeout=30).json()
     html = response[0]["data"]
     parser = etree.HTMLParser()
     tree = etree.parse(StringIO(html), parser)
