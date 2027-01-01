@@ -77,6 +77,10 @@ DEBUG = CONFIG["DEFAULT"].get("debug", "false").strip().lower() == "true"
 
 ALLOWED_HOSTS = CONFIG["DEFAULT"]["hosts"].split(",") if "hosts" in CONFIG["DEFAULT"] else ["localhost", "127.0.0.1"]
 
+# TLS ends at the reverse proxy. Without this, Django assumes http and the CSRF
+# check rejects every https login. The proxy must always set this header itself.
+SECURE_PROXY_SSL_HEADER = ("HTTP_X_FORWARDED_PROTO", "https")
+
 # Application definition
 
 INSTALLED_APPS = [

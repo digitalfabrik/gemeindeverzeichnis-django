@@ -4,7 +4,7 @@ Tests for the admin import views, the division hierarchy and its stored sums
 from django.contrib.auth import get_user_model
 from django.core.exceptions import ValidationError
 from django.core.files.uploadedfile import SimpleUploadedFile
-from django.test import TestCase
+from django.test import Client, TestCase
 
 from .aggregates import recalculate_aggregates
 from .models import AdministrativeDivision, ZipCode
@@ -64,6 +64,35 @@ class AdminViewPermissionTest(TestCase):
             {"csv_file": csv_file(ROW.format(vb="0000", name="Muenchen"))})
         self.assertEqual(response.status_code, 302)
         self.assertEqual(AdministrativeDivision.objects.get(ags="09162000").name, "Muenchen")
+
+
+class ReverseProxyTest(TestCase):
+    """
+    The reverse proxy ends TLS and tells Django about it with a header
+    """
+    def login(self, forwarded_proto):
+        """
+        Log in like a browser on an https page behind the proxy
+        """
+        get_user_model().objects.create_superuser("admin", password="x")
+        client = Client(enforce_csrf_checks=True, headers={
+            "host": "localhost", "x-forwarded-proto": forwarded_proto})
+        client.get("/admin/login/")
+        return client.post("/admin/login/", {
+            "username": "admin", "password": "x", "next": "/admin/",
+            "csrfmiddlewaretoken": client.cookies["csrftoken"].value,
+        }, headers={"origin": "https://localhost"})
+
+    def test_login_over_https(self):
+        self.assertRedirects(self.login("https"), "/admin/", fetch_redirect_response=False)
+
+    def test_login_with_repeated_header(self):
+        # nginx sends the header twice, Django joins the values
+        self.assertRedirects(self.login("https,https"), "/admin/", fetch_redirect_response=False)
+
+    def test_api_links_use_https(self):
+        response = self.client.get("/api/", headers={"x-forwarded-proto": "https"})
+        self.assertTrue(response.json()["zip_codes"].startswith("https://"))
 
 
 class HierarchyCycleTest(TestCase):
