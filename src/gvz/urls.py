@@ -31,7 +31,8 @@ class AdministrativeDivisionViewSet(viewsets.ReadOnlyModelViewSet):
     """
     Define AdministrativeDivision view set (return all)
     """
-    queryset = AdministrativeDivision.objects.all()
+    # the number of queries must not depend on the size of the hierarchy
+    queryset = AdministrativeDivision.objects.order_by('id').prefetch_related('children')
     serializer_class = AdministrativeDivisionSerializer
     filter_backends = [DjangoFilterBackend, filters.SearchFilter,]
     filterset_fields = ['ags', 'name', 'parent', 'division_type', 'division_category']

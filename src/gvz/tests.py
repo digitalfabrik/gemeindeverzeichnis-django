@@ -1,12 +1,13 @@
 """
-Tests for the admin import views and the division hierarchy
+Tests for the admin import views, the division hierarchy and its stored sums
 """
 from django.contrib.auth import get_user_model
 from django.core.exceptions import ValidationError
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.test import TestCase
 
-from .models import AdministrativeDivision
+from .aggregates import recalculate_aggregates
+from .models import AdministrativeDivision, ZipCode
 
 BASE = "/admin/gvz/administrativedivision/"
 HEADER = "Satzart;Textkennzeichen"
@@ -105,3 +106,95 @@ class HierarchyCycleTest(TestCase):
         first.parent = first
         with self.assertRaises(ValidationError):
             first.clean()
+
+
+class StoredAggregatesTest(TestCase):
+    """
+    The accumulated values are stored, the API must not walk the hierarchy
+    """
+    API = "/api/administrative_divisions/"
+
+    def build(self, municipalities):
+        """
+        State -> county -> municipalities with one inhabitant and zip code each
+        """
+        state = AdministrativeDivision.objects.create(
+            ags="s", division_category=10, division_type=10)
+        county = AdministrativeDivision.objects.create(
+            ags="c", division_category=40, division_type=40, parent=state)
+        for number in range(municipalities):
+            municipality = AdministrativeDivision.objects.create(
+                ags="m%d" % number, division_category=60, division_type=60, parent=county,
+                citizens_total=1, citizens_female=1, citizens_male=0, area=1.5)
+            ZipCode.objects.create(zip_code="%05d" % number,
+                                   administrative_division=municipality)
+        recalculate_aggregates()
+        return state
+
+    def test_values_are_accumulated(self):
+        state = self.build(3)
+        data = self.client.get("%s%d/" % (self.API, state.id)).json()
+        self.assertEqual(data["citizens_accumulated"], {"total": 3, "female": 3, "male": 0})
+        self.assertEqual(data["area_accumulated"], 4.5)
+        self.assertEqual(data["zip_codes"], ["00000", "00001", "00002"])
+        self.assertEqual(len(data["children"]), 1)
+        data = self.client.get(self.API + "?ags=m1").json()["results"][0]
+        self.assertEqual(data["citizens_accumulated"], {"total": 1, "female": 1, "male": 0})
+        self.assertEqual(data["area_accumulated"], 1.5)
+        self.assertEqual(data["zip_codes"], ["00001"])
+
+    def test_queries_do_not_grow_with_the_hierarchy(self):
+        state = self.build(40)
+        # list: count, page, children / detail: object, children
+        with self.assertNumQueries(3):
+            self.assertEqual(self.client.get(self.API).status_code, 200)
+        with self.assertNumQueries(2):
+            self.assertEqual(self.client.get("%s%d/" % (self.API, state.id)).status_code, 200)
+
+    def test_missing_values_count_as_zero(self):
+        state = self.build(1)
+        AdministrativeDivision.objects.create(
+            ags="empty", division_category=60, division_type=60, parent=state.children.get())
+        recalculate_aggregates()
+        data = self.client.get("%s%d/" % (self.API, state.id)).json()
+        self.assertEqual(data["citizens_accumulated"], {"total": 1, "female": 1, "male": 0})
+        self.assertEqual(data["area_accumulated"], 1.5)
+
+    def test_unchanged_divisions_are_not_written(self):
+        self.build(3)
+        self.assertEqual(recalculate_aggregates(), 0)
+
+    def test_loop_in_existing_data_terminates(self):
+        state = self.build(2)
+        county = state.children.get()
+        AdministrativeDivision.objects.filter(pk=state.pk).update(parent=county)
+        recalculate_aggregates()
+        self.assertEqual(self.client.get(self.API).status_code, 200)
+
+    def test_import_and_admin_update_the_sums(self):
+        self.client.force_login(get_user_model().objects.create_superuser("admin", password="x"))
+        self.client.post(BASE + "import-csv/", {"csv_file": csv_file(
+            "40;44;09;1;62;;;Kreis;;;;;;;;;;;;",
+            "60;60;09;1;62;0000;000;Muenchen;2,5;7;3;4;1;80331;0;0;;;0;")})
+        county = AdministrativeDivision.objects.get(ags="09162")
+        municipality = AdministrativeDivision.objects.get(ags="09162000")
+        self.assertEqual(municipality.parent, county)
+        self.assertEqual(county.citizens_accumulated, {"total": 7, "female": 3, "male": 4})
+        self.assertEqual(county.area_accumulated, 2.5)
+
+        self.client.post("/admin/gvz/zipcode/import-csv/", {"csv_file": SimpleUploadedFile(
+            "zip.csv", b"osm_id,ags,ort,plz,landkreis,bundesland\n1,09162000,M,80331,,\n")})
+        county.refresh_from_db()
+        self.assertEqual(county.zip_codes, ["80331"])
+
+        response = self.client.post("/admin/gvz/zipcode/add/", {
+            "zip_code": "80333", "administrative_division": municipality.id})
+        self.assertEqual(response.status_code, 302)
+        county.refresh_from_db()
+        self.assertEqual(county.zip_codes, ["80331", "80333"])
+
+        self.client.post("/admin/gvz/administrativedivision/%d/delete/" % municipality.id,
+                         {"post": "yes"})
+        county.refresh_from_db()
+        self.assertEqual(county.zip_codes, [])
+        self.assertEqual(county.citizens_accumulated, {"total": 0, "female": 0, "male": 0})

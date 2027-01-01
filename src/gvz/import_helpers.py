@@ -7,6 +7,7 @@ import csv
 import requests
 from lxml import etree
 
+from .aggregates import recalculates_aggregates
 from .models import AdministrativeDivision, ZipCode
 
 def generate_ags_id(row):
@@ -38,6 +39,7 @@ def get_parent_division(row):
         index = index - 1
     return None
 
+@recalculates_aggregates
 def import_gvz_data(csv_file):
     """
     Import "Gemeindeverzeichnis" CSV file. This is the Excel file provided by
@@ -78,8 +80,7 @@ def import_gvz_data(csv_file):
             )
         ad_di.name = row[7]
         parent = get_parent_division(row)
-        # never build a loop in the hierarchy, the accumulating model
-        # properties recurse through it
+        # never build a loop in the hierarchy
         if parent and not ad_di.would_create_cycle(parent):
             ad_di.parent = parent
         else:
@@ -100,6 +101,7 @@ def import_gvz_data(csv_file):
         ad_di.travel_name = row[17] if row[17] else None
         ad_di.save()
 
+@recalculates_aggregates
 def import_zip_data(csv_file):
     """
     Import zip codes from a CSV file provided by https://www.suche-postleitzahl.org/downloads
