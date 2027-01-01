@@ -3,6 +3,7 @@ Model for municipalities and zip codes
 """
 # pylint: disable=R0903
 
+from django.core.exceptions import ValidationError
 from django.db import models
 
 from .constants import DIVISION_CATEGORIES, ADMINISTRATIVE_TYPES
@@ -49,6 +50,29 @@ class AdministrativeDivision(models.Model):
             category = ""
         return (self.name + " (AGS: " + self.ags + ", Kategorie: " +
                 category + ") ")
+
+    def would_create_cycle(self, parent):
+        """
+        Check if using the given division as parent would make this
+        division its own ancestor.
+        """
+        seen = set()
+        while parent is not None and parent.pk not in seen:
+            if parent.pk == self.pk:
+                return True
+            seen.add(parent.pk)
+            parent = parent.parent
+        # a loop among the ancestors themselves is broken data as well
+        return parent is not None
+
+    def clean(self):
+        """
+        Reject parents that would create a loop in the hierarchy
+        """
+        super().clean()
+        if self.parent is not None and self.would_create_cycle(self.parent):
+            raise ValidationError(
+                {"parent": "A division cannot be its own ancestor."})
 
     @property
     def zip_codes(self):
