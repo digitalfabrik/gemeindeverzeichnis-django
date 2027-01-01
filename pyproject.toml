@@ -29,6 +29,9 @@ dependencies = [
     "uvicorn",
 ]
 
+[project.optional-dependencies]
+dev = ["bumpver"]
+
 [project.urls]
 Homepage = "https://gvz.tuerantuer.org"
 Repository = "https://github.com/digitalfabrik/gemeindeverzeichnis-django"
@@ -41,3 +44,17 @@ where = ["src"]
 
 [tool.setuptools.package-data]
 gvz = ["templates/**/*", "static/**/*"]
+
+[tool.bumpver]
+current_version = "1.0.0"
+version_pattern = "MAJOR.MINOR.PATCH"
+commit_message = "Bump version {old_version} -> {new_version}"
+commit = true
+tag = true
+push = false
+
+[tool.bumpver.file_patterns]
+"pyproject.toml" = [
+    '^version = "{version}"',
+    '^current_version = "{version}"',
+]
